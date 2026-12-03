@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Finance Request Tracker</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script><style>
+:root{--bg:#f6f7f9;--card:#fff;--tx:#1b1f24;--mu:#667085;--bd:#e3e6ea;--ac:#2f5bea;--ok:#1a9e5c;--wa:#d98a00;--bad:#d64545;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#14161a;--card:#1d2026;--tx:#eceef1;--mu:#9aa3b0;--bd:#2d3139;--ac:#6f93ff}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:14px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+header{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;padding:12px 16px;background:var(--card);border-bottom:1px solid var(--bd)}
+h1{font-size:17px;margin:0}.badge{padding:2px 10px;border-radius:99px;font-size:12px;font-weight:600;background:var(--ac);color:#fff}
+nav{display:flex;gap:4px;flex-wrap:wrap;padding:8px 16px}nav button,.btn{border:1px solid var(--bd);background:var(--card);color:var(--tx);padding:7px 12px;border-radius:8px;cursor:pointer;font:inherit}
+nav button.on,.btn.p{background:var(--ac);color:#fff;border-color:var(--ac)}main{padding:8px 16px 40px;max-width:1200px;margin:auto}
+.grid{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(160px,1fr))}.charts{grid-template-columns:repeat(auto-fit,minmax(300px,1fr));margin-top:12px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:14px}.kpi b{display:block;font-size:24px}.kpi span{color:var(--mu);font-size:12px}
+.bar{display:flex;align-items:center;gap:8px;margin:5px 0;font-size:12px}.bar i{display:block;height:14px;background:var(--ac);border-radius:4px;min-width:2px}.bar em{width:110px;font-style:normal;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--mu)}
+h3{margin:0 0 8px;font-size:14px}.wrap{overflow-x:auto}table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:7px 9px;border-bottom:1px solid var(--bd);white-space:nowrap}th{color:var(--mu);font-size:12px}tr.c{cursor:pointer}tr.c:hover{background:var(--bg)}
+.form{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(230px,1fr))}label{display:block;font-size:12px;color:var(--mu)}label.w{grid-column:1/-1}
+input,select,textarea{width:100%;padding:7px 9px;border:1px solid var(--bd);border-radius:8px;background:var(--bg);color:var(--tx);font:inherit}input[type=checkbox]{width:auto}
+.pill{padding:1px 8px;border-radius:99px;font-size:11px;background:var(--bg);border:1px solid var(--bd)}.warn{color:var(--wa)}.ok{color:var(--ok)}.bad{color:var(--bad)}
+.prog{height:6px;background:var(--bd);border-radius:4px;width:90px;display:inline-block;vertical-align:middle}.prog i{display:block;height:100%;background:var(--ok);border-radius:4px}
+.sec{grid-column:1/-1;font-weight:600;margin-top:8px;border-bottom:1px solid var(--bd)}.ro{background:var(--bg);color:var(--mu)}.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:10px 0}
+.kpi b.warn{color:var(--wa)}.kpi b.ok{color:var(--ok)}.row select{width:auto}.sec{color:var(--ac)}.ss{background:var(--bg);padding:8px;border-radius:8px}svg text{fill:var(--tx)}</style></head><body>
+<header><h1>Finance Request Tracker</h1><div id="who"></div></header><nav id="nav"></nav><main id="app">Loading…</main>
+<script>
+const f=(k,l,t='t',r=1,o=null)=>({k,l,t,r,o});
+const YN=['Yes','No'],OPT=(a)=>a;
+const CFG={
+prf:{name:'Purchase Requests',pre:'PRF',col:'prf',
+req:[f('rName','Requestor Name'),f('rDesig','Requestor Designation'),f('rEmail','Email ID','e'),f('loc','Location'),f('project','Project'),f('vc','Vendor or Consultant','s',1,['Vendor','Consultant']),f('purpose','Purpose of Request','ta'),
+f('fund1','Fund Code - 1'),f('arc1','Arc Code - 1'),f('al1','Allocation % - 1','n'),f('fund2','Fund Code - 2','t',0),f('arc2','Arc Code - 2','t',0),f('al2','Allocation % - 2','n',0),
+f('d1','Description/Particulars - 1'),f('q1','Quantity - 1','n'),f('d2','Description/Particulars - 2','t',0),f('qt2','Quantity - 2','n',0),f('d3','Description/Particulars - 3','t',0),f('qt3','Quantity - 3','n',0),
+f('budget','Maximum budget available (INR)','n'),f('ptype','Procurement Type','s',1,['Regular','Sole Source']),
+f('s1','Sole Q1: Unique design/performance specs not available elsewhere','cb',0),f('s2','Sole Q2: Sole provider/maintenance of an OEM product','cb',0),f('s3','Sole Q3: Upgrade available only from manufacturer/dealer','cb',0),f('s4','Sole Q4: Business reasons (on-site date, standardization…)','cb',0),f('s5','Sole Q5: Others','cb',0),
+f('sj','Justification for Single/Sole Source (required if sole source)','ta',0),
+f('recV','Recommended Vendor (optional)','t',0),f('recP','Vendor Contact Number (optional)','t',0),f('recE','Vendor Email ID (optional)','e',0),
+f('delLoc','Delivery Location'),f('delBy','Expected Delivery Time','d'),f('aName','Approver Name'),f('aDesig','Approver Designation'),f('aEmail','Approver Email ID','e')],
+adm:[f('vendor','Vendor Name'),f('value','Procurement/Service Value (INR)','n'),f('assigned','Assigned to'),f('recv','PRF Received Date','d'),f('status','PRF Status','s',1,['New','In Review','Approved','Rejected','On Hold']),
+f('b1','Bid Analysis – 1st Quotation','s',1,['Pending','Received','Not Required']),f('b2','Bid Analysis – 2nd Quotation','s',1,['Pending','Received','Not Required']),f('b3','Bid Analysis – 3rd Quotation','s',1,['Pending','Received','Not Required']),
+f('bid','Bid Analysis Status','s',1,['Pending','Completed','Not Applicable']),f('bidD','Bid Analysis Date','d'),f('po','PO/Order/Contract Status','s',1,['Pending','Released','Cancelled']),f('poD','PO Released Date','d'),
+f('ack','PO Acknowledgement Status','s',1,['Pending','Received']),f('ackD','PO Acknowledgement Received Date','d'),f('del','Delivery Status','s',1,['Pending','In Progress','Completed']),
+f('inv','Invoice Status','s',1,['Pending','Received']),f('invD','Invoice Date','d'),f('invN','Invoice Number'),f('pay','Payment Status','s',1,['Pending','Processed','Paid']),f('rem','Admin Remarks','ta',0)],
+auto:[['Days: Request → PRF received',x=>df(x.date,x.recv)],['Days: PRF → Bid analysis',x=>df(x.recv,x.bidD)],['Days: PRF received → PO release',x=>df(x.recv,x.poD)],['Days: Request → closure',x=>x.pay=='Paid'?df(x.date,x.invD):'']]},
+trv:{name:'Travel Requests',pre:'TRF',col:'travel',
+req:[f('rName','Requestor Name'),f('rDesig','Requestor Designation'),f('rEmail','Email ID','e'),f('loc','Location'),f('project','Project'),f('purpose','Purpose of Travel','ta'),f('traveller','Traveller Name(s)'),f('from','From'),f('to','To'),f('dep','Departure Date','d'),f('ret','Return Date','d'),f('mode','Mode','s',1,['Flight','Train','Road','Other']),f('budget','Estimated budget (INR)','n'),f('fund1','Fund Code'),f('arc1','Arc Code'),f('al1','Allocation %','n'),f('aName','Approver Name'),f('aDesig','Approver Designation'),f('aEmail','Approver Email ID','e')],
+adm:[f('vendor','Travel Agent/Vendor'),f('value','Booked Cost (INR)','n'),f('assigned','Assigned to'),f('recv','Request Received Date','d'),f('status','Request Status','s',1,['New','In Review','Approved','Rejected','On Hold']),f('tkt','Ticket/Booking Status','s',1,['Pending','Booked','Cancelled']),f('inv','Invoice Status','s',1,['Pending','Received']),f('invD','Invoice Date','d'),f('invN','Invoice Number'),f('pay','Payment Status','s',1,['Pending','Processed','Paid']),f('rem','Admin Remarks','ta',0)],
+auto:[['Days: Request → received',x=>df(x.date,x.recv)],['Days: Request → closure',x=>x.pay=='Paid'?df(x.date,x.invD):'']]}};
+const COLS={prf:'prf',prfA:'prf_admin',trv:'travel',trvA:'travel_admin'};
+let D={prf:{},prfA:{},trv:{},trvA:{}},U=null,ME=null,ADMIN=false,TAB='home',TYPE='prf',SEL=null,EDIT=null,Q='';
+var DB=null;
+const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function df(a,b){if(!a||!b)return'';return Math.round((new Date(b)-new Date(a))/864e5)}
+const MON=['January','February','March','April','May','June','July','August','September','October','November','December'];
+function fyOf(d){const y=d.getFullYear(),m=d.getMonth();const s=m>=3?y:y-1;return s+'-'+String(s+1).slice(2)}
+const acr=l=>{const w=String(l||'').trim().split(/\s+/);return(w.length>1?w.map(x=>x[0]).join(''):w[0].slice(0,3)).toUpperCase()};
+const merged=t=>Object.keys(D[t]).map(id=>({id,...D[t][id],...(D[t+'A'][id]||{})})).sort((a,b)=>(b.date||'').localeCompare(a.date||''));
+const empty=v=>v===undefined||v===null||String(v).trim()===''||v==='Pending'&&false;
+const admMissing=(t,x)=>CFG[t].adm.filter(c=>c.r&&empty(x[c.k]));
+const reqMissing=(t,x)=>CFG[t].req.filter(c=>c.r&&c.t!='cb'&&empty(x[c.k])&&!(c.k=='sj'));
+function input(c,v,ro){const id='f_'+c.k,val=esc(v??''),d=ro?' disabled':'';
+ if(c.t=='s')return`<select id="${id}"${d}><option value="">— select —</option>${(v&&!c.o.includes(v)?[...c.o,v]:c.o).map(o=>`<option${o==v?' selected':''}>${esc(o)}</option>`).join('')}</select>`;
+ if(c.t=='ta')return`<textarea id="${id}" rows="2"${d}>${val}</textarea>`;
+ if(c.t=='cb')return`<input type="checkbox" id="${id}"${v=='Yes'?' checked':''}${d}>`;
+ return`<input id="${id}" type="${{n:'number',d:'date',e:'email'}[c.t]||'text'}" value="${val}"${d}>`}
+const field=(c,v,ro)=>`<label class="${c.t=='ta'?'w':''}">${esc(c.l)}${c.r?' *':''}${input(c,v,ro)}</label>`;
+const read=(cols,)=>{const o={};cols.forEach(c=>{const e=$('#f_'+c.k);o[c.k]=c.t=='cb'?(e.checked?'Yes':'No'):e.value.trim()});return o};
+function nextNo(t){const p=CFG[t].pre,fy=fyOf(new Date()),code=fy.replace('-','');let m=0;Object.values(D[t]).forEach(x=>{if(x.no&&x.no.startsWith(p+'-'+code+'-'))m=Math.max(m,+x.no.split('-')[2])});return`${p}-${code}-${String(m+1).padStart(4,'0')}`}
+async function saveAdm(t,id){const o=read(CFG[t].adm);try{await DB.collection(COLS[t+'A']).doc(id).set(o);toast('Saved')}catch(e){alert('Not allowed: '+(e.message||e.code))}}
+function bars(title,m,fmt=v=>v){const e=Object.entries(m).sort((a,b)=>b[1]-a[1]).slice(0,8),mx=Math.max(1,...e.map(x=>x[1]));
+ return`<div class="card"><h3>${title}</h3>${e.length?e.map(([k,v])=>`<div class="bar"><em title="${esc(k)}">${esc(k)}</em><i style="width:${v/mx*60}%"></i>${fmt(v)}</div>`).join(''):'<span class="warn">No data yet</span>'}</div>`}
+const cnt=(a,fn)=>a.reduce((m,x)=>{const k=fn(x)||'—';m[k]=(m[k]||0)+1;return m},{});
+const inr=v=>'₹'+Number(v||0).toLocaleString('en-IN');
+function listView(){const t=TYPE,C=CFG[t];let rows=merged(t).filter(x=>(!ADMIN&&false)||JSON.stringify(x).toLowerCase().includes(Q.toLowerCase()));
+ return`<div class="row"><button class="btn ${t=='prf'?'p':''}" data-ty="prf">Purchase</button><button class="btn ${t=='trv'?'p':''}" data-ty="trv">Travel</button><input id="q" placeholder="Search…" value="${esc(Q)}" style="max-width:240px">${ADMIN?'<button class="btn" id="csv">Export CSV</button>':''}</div>
+ <div class="card wrap"><table><tr><th>No</th><th>Date</th><th>Requestor</th><th>Project</th><th>Status</th><th>Payment</th><th>Admin progress</th></tr>${rows.map(x=>{const m=admMissing(t,x).length,n=C.adm.filter(c=>c.r).length;return`<tr class="c" data-t="${t}" data-id="${esc(x.id)}"><td>${esc(x.no)}</td><td>${esc(x.date)}</td><td>${esc(x.rName)}</td><td>${esc(x.project)}</td><td><span class="pill">${esc(x.status||'Awaiting admin')}</span></td><td>${esc(x.pay||'–')}</td><td><span class="prog"><i style="width:${(n-m)/n*100}%"></i></span> ${n-m}/${n}</td></tr>`}).join('')||'<tr><td colspan="7">No entries yet.</td></tr>'}</table></div>`}
+function detail(){const[t,id]=SEL,C=CFG[t],x={id,...D[t][id],...(D[t+'A'][id]||{})};if(!D[t][id])return'';
+ const mine=ADMIN||x.by===ME;
+ return`<div class="card" style="margin-top:12px"><div class="row"><h3 style="margin:0">${esc(x.no)} · ${esc(x.fy)} · ${esc(x.month)} · ${esc(x.locAcr)}</h3><button class="btn" id="close">Close</button>${mine?'<button class="btn" id="edit">Edit request details</button>':''}</div>
+ <div class="form"><div class="sec">Requestor details (read-only here)</div>${C.req.map(c=>field(c,x[c.k],1)).join('')}
+ <div class="sec">Admin section ${ADMIN?'':'(view only — Admin fills these)'}</div>${C.adm.map(c=>field(c,x[c.k],!ADMIN)).join('')}
+ <div class="sec">Automated</div>${C.auto.map(([l,fn])=>`<label>${l}<input class="ro" disabled value="${fn(x)}"></label>`).join('')}</div>
+ ${ADMIN?'<div class="row"><button class="btn p" id="sa">Save admin section</button></div>':''}</div>`}
+function render(){if(!ME&&!DB){$('#app').innerHTML='<div class="card">Loading…</div>';return}
+ $('#who').innerHTML=`<span class="badge">${ADMIN?'Admin':'Requestor'}</span>`;
+ const ic='Incomplete ('+incomplete(...scoped(),'any').length+')',tabs=ADMIN?[['home','Dashboard'],['pend',ic],['list','All requests'],['new','New request'],['import','Import sheet']]:[['home','Dashboard'],['pend',ic],['new','New request'],['list','Requests & status']];
+ $('#nav').innerHTML=tabs.map(([k,l])=>`<button data-tab="${k}" class="${TAB==k?'on':''}">${l}</button>`).join('');
+ let h=TAB=='home'?dash():TAB=='pend'?pendingView():TAB=='import'&&ADMIN?importView():TAB=='new'?formView(TYPE):listView();
+ if(SEL)h+=detail();$('#app').innerHTML=h;
+ document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{TAB=b.dataset.tab;SEL=null;render()});
+ document.querySelectorAll('[data-ty]').forEach(b=>b.onclick=()=>{TYPE=b.dataset.ty;SEL=null;render()});
+ document.querySelectorAll('[data-nf]').forEach(b=>b.onclick=()=>{TYPE=b.dataset.nf;EDIT=null;render()});
+ document.querySelectorAll('tr.c').forEach(r=>r.onclick=()=>{SEL=[r.dataset.t,r.dataset.id];TYPE=r.dataset.t;render();window.scrollTo(0,document.body.scrollHeight)});
+ const q=$('#q');if(q)q.oninput=e=>{Q=e.target.value;const p=e.target.selectionStart;render();const n=$('#q');n.focus();n.setSelectionRange(p,p)};
+ if($('#sv'))$('#sv').onclick=()=>saveReq(TYPE);if($('#close'))$('#close').onclick=()=>{SEL=null;render()};
+ if($('#sa'))$('#sa').onclick=()=>saveAdm(SEL[0],SEL[1]);if($('#edit'))$('#edit').onclick=()=>{EDIT={t:SEL[0],id:SEL[1]};TAB='new';TYPE=SEL[0];render()};
+ if($('#csv'))$('#csv').onclick=exportCsv;afterRender()}
+function exportCsv(){const t=TYPE,C=CFG[t];
+ const cols=[['no','Request No'],['date','Request Date'],['month','Month'],['fy','Financial Year'],['locAcr','Location Acronym'],...C.req.map(c=>[c.k,c.l]),...C.adm.map(c=>[c.k,c.l])];
+ const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"';
+ const rows=merged(t).map(x=>[...cols.map(([k])=>q(x[k])),...C.auto.map(([l,fn])=>q(fn(x)))].join(','));
+ const csv=[[...cols.map(c=>q(c[1])),...C.auto.map(a=>q(a[0]))].join(','),...rows].join('\n');
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+csv],{type:'text/csv'}));a.download=`${C.pre}-export.csv`;a.click();URL.revokeObjectURL(a.href)}
+
+let FLT={fy:'All',ty:'All'};
+const PAL=['#2f5bea','#1a9e5c','#d98a00','#d64545','#8a5cf6','#0ea5b7','#e0559b','#7a8699'],FYM=['April','May','June','July','August','September','October','November','December','January','February','March'];
+const REM=['rName','rDesig','rEmail','loc','aName','aDesig','aEmail'],SS=['s1','s2','s3','s4','s5','sj'];
+const SEC={prf:{rName:'1 · Requestor details',project:'2 · Project & purpose',fund1:'3 · Funding codes (allocation must total 100%)',d1:'4 · Items / services requested',budget:'5 · Budget & procurement type',recV:'6 · Recommended vendor (optional)',delLoc:'7 · Delivery',aName:'8 · Approver'},trv:{rName:'1 · Requestor details',project:'2 · Project & purpose',traveller:'3 · Trip details',budget:'4 · Budget & funding',aName:'5 · Approver'}};
+function toast(m,bad){let t=$('#toast');if(!t){t=document.createElement('div');t.id='toast';t.style.cssText='position:fixed;left:50%;transform:translateX(-50%);bottom:calc(20px + env(safe-area-inset-bottom,0px));padding:10px 16px;border-radius:10px;color:#fff;z-index:9;font-weight:600';document.body.appendChild(t)}t.style.background=bad?'var(--bad)':'var(--ok)';t.textContent=m;t.style.display='block';clearTimeout(t._h);t._h=setTimeout(()=>t.style.display='none',3800)}
+function donut(title,m,center,link){const e=Object.entries(m).filter(x=>x[1]>0),t=e.reduce((s,x)=>s+x[1],0),R=40,C=2*Math.PI*R;let off=0;
+ const arcs=e.map(([k,v],i)=>{const l=v/t*C,a=`<circle r="${R}" cx="60" cy="60" fill="none" stroke="${PAL[i%8]}" stroke-width="16" stroke-dasharray="${l} ${C-l}" stroke-dashoffset="${-off}" transform="rotate(-90 60 60)"/>`;off+=l;return a}).join('');
+ return`<div class="card"${link?' data-tab="pend" style="cursor:pointer" title="Click to see incomplete entries"':''}><h3>${title}</h3>${t?`<div class="row" style="margin:0"><svg viewBox="0 0 120 120" width="130"><circle r="40" cx="60" cy="60" fill="none" stroke="var(--bd)" stroke-width="16"/>${arcs}<text x="60" y="66" text-anchor="middle" font-size="17" font-weight="700">${center??t}</text></svg><div>${e.map(([k,v],i)=>`<div style="font-size:12px"><span style="display:inline-block;width:9px;height:9px;border-radius:2px;background:${PAL[i%8]}"></span> ${esc(k)} · <b>${v}</b></div>`).join('')}</div></div>`:'<span class="warn">No data yet</span>'}</div>`}
+function colsChart(P,T){const a=FYM.map(m=>P.filter(x=>x.month==m).length),b=FYM.map(m=>T.filter(x=>x.month==m).length),mx=Math.max(1,...a.map((v,i)=>v+b[i]));
+ return`<div class="card"><h3>Requests per month <span style="font-weight:400;color:var(--mu)">(<span style="color:${PAL[0]}">■</span> purchase <span style="color:${PAL[2]}">■</span> travel)</span></h3><svg viewBox="0 0 372 130" width="100%">${FYM.map((m,i)=>{const x=i*31+6,hp=a[i]/mx*80,ht=b[i]/mx*80;return`<rect x="${x}" y="${100-hp}" width="22" height="${hp}" rx="3" fill="${PAL[0]}"/><rect x="${x}" y="${100-hp-ht}" width="22" height="${ht}" rx="3" fill="${PAL[2]}"/><text x="${x+11}" y="${96-hp-ht}" text-anchor="middle" font-size="9">${a[i]+b[i]||''}</text><text x="${x+11}" y="116" text-anchor="middle" font-size="9">${m.slice(0,3)}</text>`}).join('')}</svg></div>`}
+function dash(){let P=merged('prf'),T=merged('trv');if(!ADMIN){P=P.filter(x=>x.by===ME);T=T.filter(x=>x.by===ME)}
+ const fys=[...new Set([...P,...T].map(x=>x.fy).filter(Boolean))].sort().reverse();
+ if(FLT.fy!='All'){P=P.filter(x=>x.fy==FLT.fy);T=T.filter(x=>x.fy==FLT.fy)}if(FLT.ty=='prf')T=[];if(FLT.ty=='trv')P=[];
+ const all=[...P.map(x=>['prf',x]),...T.map(x=>['trv',x])],A=all.map(a=>a[1]),miss=all.map(([t,x])=>admMissing(t,x).length);
+ const tot=all.reduce((s,[t])=>s+CFG[t].adm.filter(c=>c.r).length,0),mi=miss.reduce((a,b)=>a+b,0),pend=all.filter((a,i)=>miss[i]);
+ const open=all.filter(([t,x])=>x.pay!='Paid'&&x.status!='Rejected'),days=P.map(x=>df(x.recv,x.poD)).filter(v=>v!==''),today=new Date().toISOString().slice(0,10);
+ const sum=k=>A.reduce((s,x)=>s+(+x[k]||0),0),by=(fn,k)=>A.reduce((m,x)=>{const g=fn(x)||'—';m[g]=(m[g]||0)+(+x[k]||0);return m},{});
+ const kp=[['Total requests',A.length],['Incomplete entries',incomplete(P,T,'any').length,'warn','pend'],['Open (not yet paid)',open.length],['Requested budget',inr(sum('budget'))],['Actual value',inr(sum('value'))],['Avg days PRF → PO',days.length?(days.reduce((a,b)=>a+b,0)/days.length).toFixed(1):'–'],['Paid',A.filter(x=>x.pay=='Paid').length,'ok']];
+  return`<div class="row"><b>${ADMIN?'All requests':'My requests'}</b><select id="fy"><option value="All">All years</option>${fys.map(y=>`<option>${y}</option>`).join('')}</select><select id="ty"><option value="All">Purchase + Travel</option><option value="prf">Purchase only</option><option value="trv">Travel only</option></select><button class="btn p" data-tab="new">+ New request</button></div>
+ <div class="grid">${kp.map(([l,v,c,k])=>`<div class="card kpi"${k?` data-tab="${k}" style="cursor:pointer"`:''}><b class="${c||''}">${v}</b><span>${l}</span></div>`).join('')}</div>
+ <div class="grid charts">${donut('Admin fields filled vs yet to be filled',{Filled:tot-mi,'Yet to be filled':mi},tot?Math.round((tot-mi)/tot*100)+'%':'–',1)}${donut('Purchase request status',cnt(P,x=>x.status||'Awaiting admin'))}${donut('Travel request status',cnt(T,x=>x.status||'Awaiting admin'))}${donut('Payment status',cnt(A,x=>x.pay||'Not started'))}${colsChart(P,T)}${bars('PRF pipeline (how far requests got)',{Requested:P.length,'PRF received':P.filter(x=>x.recv).length,'Bid done':P.filter(x=>x.bid=='Completed').length,'PO released':P.filter(x=>x.po=='Released').length,Delivered:P.filter(x=>x.del=='Completed').length,Invoiced:P.filter(x=>x.inv=='Received').length,Paid:P.filter(x=>x.pay=='Paid').length})}${bars('Requested budget by project',by(x=>x.project,'budget'),inr)}${bars('Actual value by project',by(x=>x.project,'value'),inr)}</div>
+ <div class="card" style="margin-top:12px"><div class="row" style="margin-top:0"><h3 style="margin:0">Incomplete entries (${incomplete(P,T,'any').length})</h3><button class="btn p" data-tab="pend">View all incomplete entries →</button></div>${incTable(incomplete(P,T,'any').slice(0,8))}</div>`}
+function formView(t){const C=CFG[t],ed=EDIT&&EDIT.t==t?D[t][EDIT.id]:null;let rm={};if(!ed)try{rm=JSON.parse(localStorage.getItem('rem')||'{}')}catch(e){}
+ const v=ed||rm;
+ return`<div class="row"><button class="btn ${t=='prf'?'p':''}" data-nf="prf">Purchase Request</button><button class="btn ${t=='trv'?'p':''}" data-nf="trv">Travel Request</button></div>
+ <div class="card"><h3>${ed?'Edit '+esc(ed.no):'New '+C.name.replace(/s$/,'')}</h3><p style="color:var(--mu);margin:0 0 6px">Fields marked * are required. Request no., date, month, financial year and location acronym are automatic. Your details are remembered for next time.</p>
+ <div class="form">${C.req.map(c=>(SEC[t][c.k]?`<div class="sec">${SEC[t][c.k]}</div>`:'')+(c.k=='s1'?'<div class="sec ss">Sole-source questions — tick all that apply</div>':'')+field(c,v[c.k]).replace('<label class="','<label class="'+(SS.includes(c.k)?'ss ':''))).join('')}</div><div class="row"><button class="btn p" id="sv">Submit request</button></div></div>`}
+async function saveReq(t){const C=CFG[t],o=read(C.req),sole=t=='prf'&&o.ptype=='Sole Source';
+ document.querySelectorAll('.form input,.form select,.form textarea').forEach(e=>e.style.borderColor='');
+ if(t=='prf'&&!sole){['s1','s2','s3','s4','s5'].forEach(k=>o[k]='No');o.sj=''}
+ const bad=C.req.filter(c=>c.r&&c.t!='cb'&&!o[c.k]);if(sole&&!o.sj)bad.push(C.req.find(c=>c.k=='sj'));
+ let msg='';if(t=='prf'&&o.al1&&Math.round((+o.al1||0)+(+o.al2||0))!=100){msg='Allocation % - 1 and - 2 must add up to 100.';bad.push(C.req.find(c=>c.k=='al1'))}
+ if(bad.length){bad.forEach(c=>{const e=$('#f_'+c.k);if(e)e.style.borderColor='var(--bad)'});$('#f_'+bad[0].k).scrollIntoView({block:'center'});toast(msg||'Please fill the highlighted fields ('+bad.length+')',1);return}
+ let id=EDIT&&EDIT.t==t?EDIT.id:null,old=id?D[t][id]:null;
+ if(!id){const no=nextNo(t),now=new Date();id=no;Object.assign(o,{no,date:now.toISOString().slice(0,10),month:MON[now.getMonth()],fy:fyOf(now),by:ME})}else Object.assign(o,{no:old.no,date:old.date,month:old.month,fy:old.fy,by:old.by});
+ o.locAcr=acr(o.loc);
+ try{await DB.collection(COLS[t]).doc(id).set(o);try{localStorage.setItem('rem',JSON.stringify(Object.fromEntries(REM.map(k=>[k,o[k]]))))}catch(e){}
+  EDIT=null;TAB='list';TYPE=t;SEL=null;toast('Submitted as '+id);render()}catch(e){toast('Could not save: '+(e.message||e.code),1)}}
+function afterRender(){afterRender2();const fy=$('#fy');if(fy){fy.value=FLT.fy;fy.onchange=e=>{FLT.fy=e.target.value;render()};$('#ty').value=FLT.ty;$('#ty').onchange=e=>{FLT.ty=e.target.value;render()}}
+ const p=$('#f_ptype');if(p){const tg=()=>document.querySelectorAll('.ss').forEach(e=>e.style.display=p.value=='Sole Source'?'':'none');p.onchange=tg;tg()}
+ if(ADMIN&&SEL&&$('#sa'))CFG[SEL[0]].adm.filter(c=>c.t=='d').forEach(c=>{const e=$('#f_'+c.k),b=document.createElement('button');b.className='btn';b.type='button';b.textContent='Today';b.onclick=()=>e.value=new Date().toISOString().slice(0,10);e.after(b)})}
+
+let PM='any',IT='prf',IMP=null;
+function scoped(){let P=merged('prf'),T=merged('trv');if(!ADMIN){P=P.filter(x=>x.by===ME);T=T.filter(x=>x.by===ME)}
+ if(FLT.fy!='All'){P=P.filter(x=>x.fy==FLT.fy);T=T.filter(x=>x.fy==FLT.fy)}if(FLT.ty=='prf')T=[];if(FLT.ty=='trv')P=[];return[P,T]}
+function incomplete(P,T,mode){const r=[];[['prf',P],['trv',T]].forEach(([t,L])=>L.forEach(x=>{const a=admMissing(t,x),q=reqMissing(t,x);if(mode=='req'?q.length:mode=='adm'?a.length:(a.length||q.length))r.push({t,x,a,q})}));return r.sort((p,q)=>(q.a.length+q.q.length)-(p.a.length+p.q.length))}
+const incTable=r=>`<div class="wrap"><table><tr><th>No</th><th>Requestor</th><th>Project</th><th>Requestor fields missing</th><th>Admin fields missing</th><th>First missing</th></tr>${r.map(({t,x,a,q})=>`<tr class="c" data-t="${t}" data-id="${esc(x.id)}"><td>${esc(x.no)}</td><td>${esc(x.rName)}</td><td>${esc(x.project)}</td><td class="${q.length?'bad':'ok'}">${q.length}</td><td class="${a.length?'warn':'ok'}">${a.length}</td><td>${esc([...q,...a].slice(0,3).map(c=>c.l).join(', '))}${q.length+a.length>3?'…':''}</td></tr>`).join('')||'<tr><td colspan="6" class="ok">Everything is filled in 🎉</td></tr>'}</table></div>`;
+function pendingView(){const[P,T]=scoped(),r=incomplete(P,T,PM);
+ return`<div class="row"><b>Incomplete entries (${r.length})</b><select id="fy"><option value="All">All years</option></select><select id="ty"><option value="All">Purchase + Travel</option><option value="prf">Purchase only</option><option value="trv">Travel only</option></select><select id="pm"><option value="any">Any missing field</option><option value="req">Requestor fields missing</option><option value="adm">Admin fields missing</option></select></div><div class="card">${incTable(r)}</div>`}
+const RX=[[/\bq1\./,'s1'],[/\bq2\./,'s2'],[/\bq3\./,'s3'],[/\bq4\./,'s4'],[/\bq5\./,'s5'],[/^prf request n/,'no'],[/^request no/,'no'],[/^request date/,'date'],[/^month/,'month'],[/^financial year/,'fy'],[/^requestor name/,'rName'],[/^requestor designation/,'rDesig'],[/^approver email/,'aEmail'],[/^approver name/,'aName'],[/^approver designation/,'aDesig'],[/^vendor email/,'recE'],[/^vendor contact/,'recP'],[/^vendor or consultant/,'vc'],[/^vendor name/,'vendor'],[/^email id/,'rEmail'],[/^location acronym/,'locAcr'],[/^location/,'loc'],[/^project/,'project'],[/^purpose/,'purpose'],[/^fund code\W*1/,'fund1'],[/^fund code\W*2/,'fund2'],[/^arc code\W*1/,'arc1'],[/^arc code\W*2/,'arc2'],[/^allocation\W*1/,'al1'],[/^allocation\W*2/,'al2'],[/^description\/particulars\W*1/,'d1'],[/^description\/particulars\W*2/,'d2'],[/^description\/particulars\W*3/,'d3'],[/^quantity\W*1/,'q1'],[/^quantity\W*2/,'qt2'],[/^quantity\W*3/,'qt3'],[/^what is your maximum budget/,'budget'],[/^procurement\/ ?service value/,'value'],[/^procurement type/,'ptype'],[/^provide justification/,'sj'],[/^recomm?ended vendor/,'recV'],[/^delivery location/,'delLoc'],[/^expected delivery/,'delBy'],[/^assigned to/,'assigned'],[/^prf received date/,'recv'],[/^prf status/,'status'],[/^bidanalysis\W*1st/,'b1'],[/^bidanalysis\W*2nd/,'b2'],[/^bidanalysis\W*3rd/,'b3'],[/^bid analysis status/,'bid'],[/^bid analysis date/,'bidD'],[/^po \/ order \/ contract\W+status/,'po'],[/^po \/ order \/ contract\W+released/,'poD'],[/acknowledgement status/,'ack'],[/acknowledgement received/,'ackD'],[/^delivery status/,'del'],[/^invoice status/,'inv'],[/^invoice date/,'invD'],[/^invoice number/,'invN'],[/^payment status/,'pay'],[/^admin remarks/,'rem']];
+const AUTOK=['no','date','month','fy','locAcr'],norm=h=>String(h??'').toLowerCase().replace(/\s+/g,' ').trim();
+function colKey(t,h){const n=norm(h);if(!n||n[0]=='#')return null;const C=CFG[t],all=[...C.req,...C.adm],ok=k=>AUTOK.includes(k)||all.some(c=>c.k==k);
+ for(const[re,k]of RX)if(re.test(n)&&ok(k))return k;
+ const c=all.find(c=>{const l=norm(c.l);return n.startsWith(l)||(n.length>6&&l.startsWith(n))});return c?c.k:null}
+function iso(v){if(v instanceof Date)v=new Date(v.getTime()+432e5);else if(typeof v=='number'&&v>20000)v=new Date(Math.round((v-25569)*864e5));
+ else{v=String(v).trim();let m=v.match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{2,4})$/);if(m)return`${m[3].length==2?'20'+m[3]:m[3]}-${m[2].padStart(2,'0')}-${m[1].padStart(2,'0')}`;if(/^\d{4}-\d{2}-\d{2}/.test(v))return v.slice(0,10);v=new Date(v+' 12:00 UTC');if(isNaN(v))return''}
+ return isNaN(v)?'':v.toISOString().slice(0,10)}
+function conv(c,v){if(v instanceof Date)return iso(v);v=String(v??'').trim();if(!v)return'';if(!c)return v;
+ if(c.t=='d')return iso(v);if(c.t=='n'){const n=parseFloat(v.replace(/[^\d.\-]/g,''));return isNaN(n)?'':n}
+ if(c.t=='cb')return/^(y|yes|true|1|x|✓|✔)/i.test(v)?'Yes':'No';if(c.t=='s')return c.o.find(o=>o.toLowerCase()==v.toLowerCase())||v;return v}
+function analyze(){if(!IMP)return;const t=IT,C=CFG[t],all=[...C.req,...C.adm],R=IMP.raw;let best=-1,hr=0;
+ for(let r=0;r<Math.min(6,R.length);r++){const n=R[r].filter((h,i)=>colKey(t,h)).length;if(n>best){best=n;hr=r}}
+ const map=(R[hr]||[]).map(h=>colKey(t,h)),seen={};
+ IMP.hr=hr;IMP.map=map;IMP.unmapped=(R[hr]||[]).filter((h,i)=>!map[i]&&norm(h)&&norm(h)[0]!='#').map(h=>String(h).split('\n')[0].trim());
+ IMP.recs=R.slice(hr+1).map(row=>{const o={};map.forEach((k,i)=>{if(!k)return;const c=all.find(c=>c.k==k),v=conv(k=='date'?{t:'d'}:c,row[i]);if(v!==''&&!(k in o))o[k]=v});return o}).filter(o=>o.rName||o.no||o.project||o.purpose||o.d1||o.traveller);
+ IMP.nNew=IMP.recs.filter(o=>!(o.no&&D[t][cid(o.no)])).length}
+const cid=n=>String(n).replace(/[^\w.\-~:@+]/g,'-');
+async function onFile(f){if(typeof XLSX=='undefined'){toast('Spreadsheet reader could not load',1);return}
+ try{const wb=XLSX.read(await f.arrayBuffer(),{type:'array',cellDates:true}),ws=wb.Sheets[wb.SheetNames[0]];
+ IMP={name:f.name,raw:XLSX.utils.sheet_to_json(ws,{header:1,raw:true,defval:'',blankrows:false})};
+ if(IMP.raw.slice(0,6).some(r=>r.some(h=>/^prf request n/i.test(norm(h)))))IT='prf';analyze();render()}catch(e){toast('Could not read file: '+e.message,1)}}
+async function runImport(){const t=IT,C=CFG[t],rk=C.req.map(c=>c.k),ak=C.adm.map(c=>c.k),cm={},today=new Date().toISOString().slice(0,10);let n=0,u=0,bad=0,done=0;
+ Object.keys(D[t]).forEach(id=>{const m=id.match(new RegExp('^'+C.pre+'-(\\d+)-(\\d+)$'));if(m)cm[m[1]]=Math.max(cm[m[1]]||0,+m[2])});
+ const jobs=IMP.recs.map(o=>{o={...o};o.date=o.date||today;const d=new Date(o.date+'T12:00:00');o.month=o.month||MON[d.getMonth()];o.fy=o.fy||fyOf(d);o.locAcr=o.loc?acr(o.loc):'';
+  if(!o.no){const code=o.fy.replace('-','');cm[code]=(cm[code]||0)+1;o.no=`${C.pre}-${code}-${String(cm[code]).padStart(4,'0')}`}
+  const id=cid(o.no),ex=!!D[t][id],rq={},ad={};Object.keys(o).forEach(k=>{if(ak.includes(k))ad[k]=o[k];else rq[k]=o[k]});if(!ex)rq.by=ME;return{id,ex,rq,ad}});
+ const W=async(col,id,ex,data)=>{const d=DB.collection(col).doc(id);if(ex)try{await d.update(data);return}catch(e){}await d.set(data)};
+ for(let i=0;i<jobs.length;i+=5){await Promise.all(jobs.slice(i,i+5).map(async j=>{try{await W(COLS[t],j.id,j.ex,j.rq);if(Object.keys(j.ad).length)await W(COLS[t+'A'],j.id,!!D[t+'A'][j.id],j.ad);j.ex?u++:n++}catch(e){bad++}done++;const b=$('#imgo');if(b)b.textContent=`Importing ${done}/${jobs.length}…`}))}
+ IMP=null;TAB='pend';toast(`Imported: ${n} new, ${u} updated${bad?', '+bad+' failed':''}`,bad>0);render()}
+function importView(){const t=IT,I=IMP;
+ return`<div class="card"><h3>Import from Google Sheet</h3><p style="color:var(--mu);margin:0 0 8px">In Google Sheets choose <b>File → Download → Microsoft Excel (.xlsx)</b> (or CSV), then upload it here. Rows are saved in this browser and show up in the app straight away. Uploading the same sheet again updates existing rows, matched by request number.</p>
+ <div class="row"><select id="imt"><option value="prf">Purchase Request sheet</option><option value="trv">Travel Request sheet</option></select><input type="file" id="imf" accept=".xlsx,.xls,.csv" style="max-width:320px"></div>
+ ${I?`<p><b>${esc(I.name)}</b> — ${I.recs.length} rows found (${I.nNew} new, ${I.recs.length-I.nNew} existing), ${I.map.filter(Boolean).length} columns recognised.</p>${I.unmapped.length?`<p style="color:var(--mu)">Ignored columns: ${esc(I.unmapped.join(', '))}</p>`:''}
+ <div class="wrap"><table><tr><th>No</th><th>Date</th><th>Requestor</th><th>Project</th><th>Status</th></tr>${I.recs.slice(0,5).map(o=>`<tr><td>${esc(o.no||'(auto)')}</td><td>${esc(o.date||'today')}</td><td>${esc(o.rName)}</td><td>${esc(o.project)}</td><td>${esc(o.status)}</td></tr>`).join('')}</table></div>
+ <div class="row"><button class="btn p" id="imgo"${I.recs.length?'':' disabled'}>Import ${I.recs.length} rows</button></div>`:''}</div>`}
+function afterRender2(){const m=$('#pm');if(m){m.value=PM;m.onchange=e=>{PM=e.target.value;render()}}
+ const fy=$('#fy');if(fy&&TAB=='pend'){const ys=[...new Set([...merged('prf'),...merged('trv')].map(x=>x.fy).filter(Boolean))].sort().reverse();fy.innerHTML='<option value="All">All years</option>'+ys.map(y=>`<option>${y}</option>`).join('');fy.value=FLT.fy}
+ const t=$('#imt');if(t){t.value=IT;t.onchange=e=>{IT=e.target.value;analyze();render()}}const f=$('#imf');if(f)f.onchange=e=>e.target.files[0]&&onFile(e.target.files[0]);const g=$('#imgo');if(g)g.onclick=()=>{g.disabled=true;runImport()}}
+(function(){try{
+ const P='fin_',subs={};
+ const load=c=>{try{return JSON.parse(localStorage.getItem(P+c)||'{}')}catch(e){return{}}};
+ const save=(c,o)=>{try{localStorage.setItem(P+c,JSON.stringify(o))}catch(e){alert('Could not save: browser storage is full or blocked')}};
+ const snap=c=>{const o=load(c);return{docs:Object.keys(o).map(id=>({id,data:()=>o[id]}))}};
+ const emit=c=>(subs[c]||[]).forEach(fn=>fn(snap(c)));
+ DB={collection:c=>({
+  doc:id=>({
+   set:async d=>{const o=load(c);o[id]=d;save(c,o);emit(c)},
+   update:async d=>{const o=load(c);if(!o[id])throw new Error('not found');o[id]={...o[id],...d};save(c,o);emit(c)}
+  }),
+  onSnapshot:fn=>{(subs[c]=subs[c]||[]).push(fn);fn(snap(c))}
+ })};
+ ME='local';ADMIN=true;
+ Object.entries(COLS).forEach(([k,c])=>DB.collection(c).onSnapshot(s=>{D[k]={};s.docs.forEach(d=>D[k][d.id]=d.data());render()}));
+ render()}catch(e){$('#app').textContent='Could not start: '+e.message}})();
+</script></body></html>
