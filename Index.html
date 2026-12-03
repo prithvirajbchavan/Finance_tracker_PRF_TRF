@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en"><head><base target="_top"><meta charset="utf-8"><title>Finance Request Tracker</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--tx:#1b1f24;--mu:#667085;--bd:#e3e6ea;--ac:#2f5bea;--ok:#1a9e5c;--wa:#d98a00;--bad:#d64545}
+@media(prefers-color-scheme:dark){:root{--bg:#14161a;--card:#1d2026;--tx:#eceef1;--mu:#9aa3b0;--bd:#2d3139;--ac:#6f93ff}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:14px/1.45 system-ui,Segoe UI,Roboto,sans-serif}
+header{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;padding:12px 16px;background:var(--card);border-bottom:1px solid var(--bd)}h1{font-size:17px;margin:0}
+nav{display:flex;gap:4px;flex-wrap:wrap;padding:8px 16px}nav button,.btn{border:1px solid var(--bd);background:var(--card);color:var(--tx);padding:7px 12px;border-radius:8px;cursor:pointer;font:inherit}
+nav button.on,.btn.p{background:var(--ac);color:#fff;border-color:var(--ac)}main{padding:8px 16px 40px;max-width:1200px;margin:auto}
+.grid{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}.charts{grid-template-columns:repeat(auto-fit,minmax(290px,1fr));margin-top:12px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:14px}.kpi b{display:block;font-size:22px}.kpi span{color:var(--mu);font-size:12px}
+.bar{display:flex;align-items:center;gap:8px;margin:5px 0;font-size:12px}.bar i{display:block;height:14px;background:var(--ac);border-radius:4px;min-width:2px}.bar em{width:100px;font-style:normal;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--mu)}
+h3{margin:0 0 8px;font-size:14px}.wrap{overflow-x:auto}table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:7px 9px;border-bottom:1px solid var(--bd);white-space:nowrap}th{color:var(--mu);font-size:12px}tr.c{cursor:pointer}tr.c:hover{background:var(--bg)}
+.form{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(230px,1fr))}label{display:block;font-size:12px;color:var(--mu)}label.w{grid-column:1/-1}
+input,select,textarea{width:100%;padding:7px 9px;border:1px solid var(--bd);border-radius:8px;background:var(--bg);color:var(--tx);font:inherit}input[type=checkbox]{width:auto}
+.pill{padding:1px 8px;border-radius:99px;font-size:11px;background:var(--bg);border:1px solid var(--bd);color:var(--tx)}.warn{color:var(--wa)}.ok{color:var(--ok)}.bad{color:var(--bad)}
+.prog{height:6px;background:var(--bd);border-radius:4px;width:80px;display:inline-block;vertical-align:middle}.prog i{display:block;height:100%;background:var(--ok);border-radius:4px}
+.sec{grid-column:1/-1;font-weight:600;margin-top:8px;border-bottom:1px solid var(--bd);color:var(--ac)}.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:10px 0}.row select{width:auto}svg text{fill:var(--tx)}
+</style></head><body>
+<header><h1>Finance Request Tracker</h1><div id="who"></div></header><nav id="nav"></nav><main id="app"></main>
+<script>
+let T,U,C,D={prf:[],trf:[]},V='dash',TY='prf',SEL=null,Q='',FLT={fy:'All',ty:'All',inc:false,dr:null},IMP=null,USERS=[];
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const G=(f,...a)=>new Promise((ok,no)=>google.script.run.withSuccessHandler(ok).withFailureHandler(no)[f](...a));
+function toast(m,bad){let t=$('#toast');if(!t){t=document.createElement('div');t.id='toast';t.style.cssText='position:fixed;left:50%;transform:translateX(-50%);bottom:20px;padding:10px 16px;border-radius:10px;color:#fff;z-index:9;font-weight:600';document.body.appendChild(t)}t.style.background=bad?'var(--bad)':'var(--ok)';t.textContent=m;t.style.display='block';clearTimeout(t._h);t._h=setTimeout(()=>t.style.display='none',4000)}
+const df=(a,b)=>a&&b?Math.round((new Date(b)-new Date(a))/864e5):'';
+const today=()=>new Date().toISOString().slice(0,10),inr=v=>'₹'+Number(v||0).toLocaleString('en-IN');
+const E=v=>v===''||v==null;
+const miss=(t,x)=>C[t].adm.filter(f=>f.r&&E(x[f.k]));
+const paid=(t,x)=>t=='prf'?x.pay=='Paid':['fp','tp','hp'].some(k=>x[k]=='Paid')&&!['fp','tp','hp'].some(k=>['Pending','Processed'].includes(x[k]));
+const val=(t,x)=>t=='prf'?+x.value||0:(+x.fam||0)+(+x.tam||0)+(+x.ham||0);
+const stat=(t,x)=>(t=='prf'?x.status:x.tk)||'Awaiting admin';
+const AU={prf:[['Days: Request → PRF received',x=>df(x.date,x.recv)],['Days: PRF → Bid analysis',x=>df(x.recv,x.bidD)],['Days: PRF → PO release',x=>df(x.recv,x.poD)],['Days: Request → closure',x=>x.pay=='Paid'?df(x.date,x.invD):'']],
+ trf:[['Days: Request → closure',x=>paid('trf',x)?df(x.date,[x.fid,x.tid,x.hid].filter(Boolean).sort().pop()):'']]};
+const ofy=()=>[...new Set([...D.prf,...D.trf].map(x=>x.fy).filter(Boolean))].sort().reverse();
+async function load(){[D.prf,D.trf]=await Promise.all([G('list',T,'prf'),G('list',T,'trf')])}
+function loginView(){$('#nav').innerHTML='';$('#who').innerHTML='';$('#app').innerHTML=`<div class="card" style="max-width:340px;margin:40px auto"><h3>Sign in</h3><label>Name or email<input id="ln"></label><br><label>PIN<input id="lp" type="text" inputmode="numeric" autocomplete="off" autocapitalize="off" spellcheck="false" style="-webkit-text-security:disc;text-security:disc"></label><div class="row"><button class="btn p" id="lg">Sign in</button></div></div>`;
+ const go=async()=>{try{const r=await G('login',$('#ln').value,$('#lp').value);T=r.token;U=r.user;C=r.cfg;await load();V='dash';render()}catch(e){toast(e.message,1)}};$('#lg').onclick=go;$('#lp').onkeydown=e=>{if(e.key=='Enter')go()};$('#ln').focus()}
+function render(){const r=U.role;$('#who').innerHTML=`<span class="pill">${esc(U.name)} · ${r}</span> <button class="btn" id="rf">Refresh</button> <button class="btn" id="lo">Sign out</button>`;
+ const tabs=[['dash','Dashboard'],...(r!='approver'?[['new','New request']]:[]),['list',r=='approver'?'Approvals':r=='admin'?'All requests':'My requests'],...(r=='admin'?[['imp','Import'],['usr','Users']]:[])];
+ $('#nav').innerHTML=tabs.map(([k,l])=>`<button data-tab="${k}" class="${V==k?'on':''}">${l}</button>`).join('');
+ $('#app').innerHTML=(V=='dash'?dash():V=='new'?formView():V=='imp'?impView():V=='usr'?usrView():listView())+(SEL?detail():'');
+ $$('[data-tab]').forEach(b=>b.onclick=()=>{V=b.dataset.tab;SEL=null;FLT.dr=null;render()});
+ $$('[data-dr]').forEach(e=>e.onclick=ev=>{ev.stopPropagation();const d=DR[+e.dataset.dr];if(!d)return;FLT.dr=d;FLT.inc=false;Q='';if(d.t!='all')TY=d.t;V='list';SEL=null;render();scrollTo(0,0)});
+ $$('[data-ty]').forEach(b=>b.onclick=()=>{TY=b.dataset.ty;SEL=null;render()});
+ $$('tr.c').forEach(x=>x.onclick=()=>{SEL=[x.dataset.t,x.dataset.id];TY=x.dataset.t;render();scrollTo(0,document.body.scrollHeight)});
+ $('#rf').onclick=async()=>{try{await load();render();toast('Refreshed')}catch(e){toast(e.message,1)}};$('#lo').onclick=()=>{T=null;loginView()};
+ const q=$('#q');if(q)q.oninput=e=>{Q=e.target.value;const p=e.target.selectionStart;render();const n=$('#q');n.focus();n.setSelectionRange(p,p)};
+ const fy=$('#fy');if(fy){fy.value=FLT.fy;fy.onchange=e=>{FLT.fy=e.target.value;render()}}const ty=$('#ty');if(ty){ty.value=FLT.ty;ty.onchange=e=>{FLT.ty=e.target.value;render()}}const ic=$('#inc');if(ic)ic.onchange=e=>{FLT.inc=e.target.checked;render()};
+ $$('.form select').forEach(s=>s.onchange=cond);cond();after()}
+const chip=w=>`<span class="pill">${w}</span>`;
+function fld(f,v,ro){const id='f_'+f.k,d=ro?' disabled':'',x=esc(v??'');let i;
+ if(f.t=='s')i=`<select id="${id}"${d}><option value="">— select —</option>${f.o.map(o=>`<option${o==v?' selected':''}>${esc(o)}</option>`).join('')}</select>`;
+ else if(f.t=='ta')i=`<textarea id="${id}" rows="2"${d}>${x}</textarea>`;
+ else if(f.t=='cb')i=`<input type="checkbox" id="${id}"${v=='Yes'?' checked':''}${d}>`;
+ else i=`<input id="${id}" type="${{n:'number',d:'date',e:'email'}[f.t]||'text'}" value="${x}"${d}>`;
+ return`<label data-if="${esc(f.i)}" class="${f.t=='ta'?'w':''}">${esc(f.l)}${f.r?' *':''}${i}</label>`}
+const rdf=fs=>{const o={};fs.forEach(f=>{const e=$('#f_'+f.k);if(e)o[f.k]=f.t=='cb'?(e.checked?'Yes':'No'):e.value.trim()});return o};
+function cond(){$$('label[data-if]').forEach(l=>{const c=l.dataset.if;if(!c)return;const[k,v]=c.split('='),e=$('#f_'+k);l.style.display=e&&v.split(',').includes(e.value)?'':'none'})}
+function after(){$$('.adm input[type=date]').forEach(e=>{if(e.disabled)return;const b=document.createElement('button');b.type='button';b.className='btn';b.textContent='Today';b.onclick=()=>e.value=today();e.after(b)});
+ const g=$('#sv');if(g)g.onclick=submit;const s=$('#sd');if(s)s.onclick=saveDetail;const c=$('#close');if(c)c.onclick=()=>{SEL=null;render()};
+ const ex=$('#csv');if(ex)ex.onclick=exportCsv;const cl=$('#clr');if(cl)cl.onclick=()=>{FLT.dr=null;render()};const f=$('#imf');if(f)f.onchange=e=>e.target.files[0]&&onFile(e.target.files[0]);const t=$('#imt');if(t){t.value=TY;t.onchange=e=>{TY=e.target.value;IMP=null;render()}}
+ const go=$('#imgo');if(go)go.onclick=runImport;const us=$('#us');if(us)us.onclick=addUser;$$('[data-du]').forEach(b=>b.onclick=async()=>{try{USERS=await G('delUser',T,b.dataset.du);render()}catch(e){toast(e.message,1)}})}
+function formView(){const c=C[TY];return`<div class="row"><button class="btn ${TY=='prf'?'p':''}" data-ty="prf">Purchase Request</button><button class="btn ${TY=='trf'?'p':''}" data-ty="trf">Travel Request</button></div>
+ <div class="card"><h3>New ${TY=='prf'?'Purchase':'Travel'} Request</h3><p style="color:var(--mu);margin:0 0 6px">Fields marked * are required. Request number, date, month, financial year and location code are automatic.</p><div class="form">${c.req.map(f=>fld(f,'')).join('')}</div><div class="row"><button class="btn p" id="sv">Submit request</button></div></div>`}
+async function submit(){const t=TY,c=C[t],o=rdf(c.req);$$('.form input,.form select,.form textarea').forEach(e=>e.style.borderColor='');
+ const bad=c.req.filter(f=>{const l=$('#f_'+f.k).closest('label');return f.r&&l.style.display!='none'&&f.t!='cb'&&!o[f.k]});
+ if(bad.length){bad.forEach(f=>$('#f_'+f.k).style.borderColor='var(--bad)');$('#f_'+bad[0].k).scrollIntoView({block:'center'});toast('Please fill the highlighted fields ('+bad.length+')',1);return}
+ try{const r=await G('save',T,t,'',o);await load();V='list';SEL=null;render();toast('Submitted as '+r.no)}catch(e){toast(e.message,1)}}
+function rows(){const d=FLT.dr,ts=d&&d.t=='all'?(FLT.ty=='All'?['prf','trf']:[FLT.ty]):[TY];let r=[];ts.forEach(t=>D[t].forEach(x=>r.push([t,x])));
+ if(FLT.fy!='All')r=r.filter(([t,x])=>x.fy==FLT.fy);if(FLT.inc)r=r.filter(([t,x])=>miss(t,x).length);if(d)r=d.t=='all'?r.filter(([t,x])=>d.fn(t,x)):r.filter(([t,x])=>t==d.t&&d.fn(t,x));
+ return r.filter(([t,x])=>JSON.stringify(x).toLowerCase().includes(Q.toLowerCase())).sort((p,q)=>String(q[1].date).localeCompare(String(p[1].date)))}
+function listView(){const d=FLT.dr,R=rows();
+ return`${d?`<div class="row"><span class="pill" style="font-size:13px;padding:3px 12px">Filter: ${esc(d.label)}</span><span style="color:var(--mu)">${R.length} request${R.length==1?'':'s'}</span><button class="btn" id="clr">Clear filter</button></div>`:''}
+ <div class="row">${d&&d.t=='all'?'':`<button class="btn ${TY=='prf'?'p':''}" data-ty="prf">Purchase</button><button class="btn ${TY=='trf'?'p':''}" data-ty="trf">Travel</button>`}<input id="q" placeholder="Search…" value="${esc(Q)}" style="max-width:220px"><select id="fy"><option value="All">All years</option>${ofy().map(y=>`<option>${y}</option>`).join('')}</select>${U.role=='admin'?`<label style="display:inline"><input type="checkbox" id="inc"${FLT.inc?' checked':''}> Incomplete only</label><button class="btn" id="csv">Export CSV</button>`:''}</div>
+ <div class="card wrap"><table><tr><th>No</th><th>Date</th><th>Requestor</th><th>Project</th><th>Status</th><th>Approval</th><th>Admin progress</th></tr>${R.map(([t,x])=>{const n=C[t].adm.filter(f=>f.r).length,m=miss(t,x).length;return`<tr class="c" data-t="${t}" data-id="${esc(x.no)}"><td>${esc(x.no)}</td><td>${esc(x.date)}</td><td>${esc(x.rName)}</td><td>${esc(x.project)}</td><td><span class="pill">${esc(stat(t,x))}</span></td><td>${esc(x.apD||'Pending')}</td><td><span class="prog"><i style="width:${(n-m)/n*100}%"></i></span> ${n-m}/${n}</td></tr>`}).join('')||'<tr><td colspan="7">No entries.</td></tr>'}</table></div>`}
+function detail(){const[t,id]=SEL,x=D[t].find(r=>r.no==id);if(!x)return'';const c=C[t],r=U.role,acted=x.apD&&x.apD!='Pending',eR=r=='requestor'&&x.by==U.email&&!acted,eA=r=='admin',eP=r=='approver';
+ return`<div class="card" style="margin-top:12px"><div class="row"><h3 style="margin:0">${esc(x.no)} · ${esc(x.fy)} · ${esc(x.month)} · ${esc(x.locAcr)}</h3><button class="btn" id="close">Close</button></div>
+ <div class="form"><div class="sec">Requestor details ${chip('Requestor')}${eR?'':' (read-only)'}</div>${c.req.map(f=>fld(f,x[f.k],!eR)).join('')}
+ <div class="sec">Admin section ${chip('Admin')}${eA?'':' (read-only)'}</div><div class="form adm" style="display:contents">${c.adm.map(f=>fld(f,x[f.k],!eA)).join('')}</div>
+ <div class="sec">Approval ${chip('Approver')}${eP?'':' (read-only)'}</div>${c.apr.map(f=>fld(f,x[f.k],!eP||f.k=='apDt')).join('')}
+ <div class="sec">Automated</div>${AU[t].map(([l,fn])=>`<label>${l}<input disabled value="${fn(x)}"></label>`).join('')}</div>
+ ${eR||eA||eP?'<div class="row"><button class="btn p" id="sd">Save changes</button></div>':''}</div>`}
+async function saveDetail(){const[t,id]=SEL,c=C[t],r=U.role,fs=r=='admin'?c.adm:r=='approver'?c.apr.filter(f=>f.k!='apDt'):c.req;
+ try{await G('save',T,t,id,rdf(fs));await load();render();toast('Saved')}catch(e){toast(e.message,1)}}
+function exportCsv(){const t=TY,c=C[t],cols=[['no','Request No'],['date','Request Date'],['month','Month'],['fy','Financial Year'],['locAcr','Location Acronym'],...[...c.req,...c.adm,...c.apr].map(f=>[f.k,f.l])],q=v=>'"'+String(v??'').replace(/"/g,'""')+'"';
+ const csv=[[...cols.map(x=>q(x[1])),...AU[t].map(a=>q(a[0]))].join(','),...rows().filter(p=>p[0]==TY).map(p=>p[1]).map(x=>[...cols.map(([k])=>q(x[k])),...AU[t].map(a=>q(a[1](x)))].join(','))].join('\n');
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+csv],{type:'text/csv'}));a.download=c.pre+'-export.csv';a.click();URL.revokeObjectURL(a.href)}
+// ---------- dashboard ----------
+const PAL=['#2f5bea','#1a9e5c','#d98a00','#d64545','#8a5cf6','#0ea5b7','#e0559b','#7a8699'],FYM=['April','May','June','July','August','September','October','November','December','January','February','March'];
+const cnt=(a,fn)=>a.reduce((m,x)=>{const k=fn(x)||'—';m[k]=(m[k]||0)+1;return m},{});
+let DR=[];
+const dr=(label,t,fn)=>{DR.push({label,t,fn});return DR.length-1};
+const isOpen=(t,x)=>!paid(t,x)&&x.apD!='Rejected',bk=d=>d<=7?'0-7 days':d<=15?'8-15 days':d<=30?'16-30 days':'30+ days',topN=m=>Object.entries(m).sort((a,b)=>b[1]-a[1]).slice(0,8);
+function bars(title,e,fmt=v=>v){const mx=Math.max(1,...e.map(x=>x[1]));return`<div class="card"><h3>${title}</h3>${e.length?e.map(([k,v,d])=>`<div class="bar" data-dr="${d}" style="cursor:pointer" title="Click to view these requests"><em title="${esc(k)}">${esc(k)}</em><i style="width:${v/mx*55}%"></i>${fmt(v)}</div>`).join(''):'<span class="warn">No data yet</span>'}</div>`}
+function donut(title,m,center,mk){const e=Object.entries(m).filter(x=>x[1]>0),t=e.reduce((s,x)=>s+x[1],0),R=40,L=2*Math.PI*R,ids={};e.forEach(([k])=>ids[k]=mk(k));let off=0;
+ const arcs=e.map(([k,v],i)=>{const l=v/t*L,a=`<circle r="${R}" cx="60" cy="60" fill="none" stroke="${PAL[i%8]}" stroke-width="16" stroke-dasharray="${l} ${L-l}" stroke-dashoffset="${-off}" transform="rotate(-90 60 60)" data-dr="${ids[k]}" style="cursor:pointer"><title>${esc(k)}: ${v} (click to view)</title></circle>`;off+=l;return a}).join('');
+ return`<div class="card"><h3>${title}</h3>${t?`<div class="row" style="margin:0"><svg viewBox="0 0 120 120" width="120"><circle r="40" cx="60" cy="60" fill="none" stroke="var(--bd)" stroke-width="16"/>${arcs}<text x="60" y="66" text-anchor="middle" font-size="17" font-weight="700" style="pointer-events:none">${center??t}</text></svg><div>${e.map(([k,v],i)=>`<div style="font-size:12px;cursor:pointer" data-dr="${ids[k]}" title="Click to view"><span style="display:inline-block;width:9px;height:9px;border-radius:2px;background:${PAL[i%8]}"></span> ${esc(k)} · <b>${v}</b></div>`).join('')}</div></div>`:'<span class="warn">No data yet</span>'}</div>`}
+function monthly(P,Tr){const a=FYM.map(m=>P.filter(x=>x.month==m).length),b=FYM.map(m=>Tr.filter(x=>x.month==m).length),mx=Math.max(1,...a.map((v,i)=>v+b[i]));
+ return`<div class="card"><h3>Requests per month <span style="font-weight:400;color:var(--mu)">(<span style="color:${PAL[0]}">■</span> purchase <span style="color:${PAL[2]}">■</span> travel)</span></h3><svg viewBox="0 0 372 130" width="100%">${FYM.map((m,i)=>{const x=i*31+6,hp=a[i]/mx*80,ht=b[i]/mx*80,dp=dr('Purchase requests in '+m,'prf',(t,y)=>y.month==m),dt=dr('Travel requests in '+m,'trf',(t,y)=>y.month==m);return`<rect x="${x}" y="${100-hp}" width="22" height="${hp}" rx="3" fill="${PAL[0]}" data-dr="${dp}" style="cursor:pointer"><title>Purchase · ${m}: ${a[i]}</title></rect><rect x="${x}" y="${100-hp-ht}" width="22" height="${ht}" rx="3" fill="${PAL[2]}" data-dr="${dt}" style="cursor:pointer"><title>Travel · ${m}: ${b[i]}</title></rect><text x="${x+11}" y="${96-hp-ht}" text-anchor="middle" font-size="9" style="pointer-events:none">${a[i]+b[i]||''}</text><text x="${x+11}" y="116" text-anchor="middle" font-size="9">${m.slice(0,3)}</text>`}).join('')}</svg></div>`}
+function dash(){DR=[];let P=D.prf,Tr=D.trf;if(FLT.fy!='All'){P=P.filter(x=>x.fy==FLT.fy);Tr=Tr.filter(x=>x.fy==FLT.fy)}if(FLT.ty=='prf')Tr=[];if(FLT.ty=='trf')P=[];
+ const all=[...P.map(x=>['prf',x]),...Tr.map(x=>['trf',x])],A=all.map(a=>a[1]),inc=all.filter(([t,x])=>miss(t,x).length),tot=all.reduce((s,[t])=>s+C[t].adm.filter(f=>f.r).length,0),mi=all.reduce((s,[t,x])=>s+miss(t,x).length,0);
+ const open=all.filter(([t,x])=>isOpen(t,x)),days=P.map(x=>df(x.recv,x.poD)).filter(v=>v!==''),age={'0-7 days':0,'8-15 days':0,'16-30 days':0,'30+ days':0};
+ open.forEach(([t,x])=>{age[bk(df(x.date,today()))]++});
+ const by=f=>all.reduce((m,[t,x])=>{const g=x.project||'—';m[g]=(m[g]||0)+f(t,x);return m},{}),pj=m=>topN(m).map(([k,v])=>[k,v,dr('Project: '+k,'all',(t,x)=>(x.project||'—')==k)]);
+ const kp=[['Total requests',A.length,'',dr('All requests','all',()=>true)],['Completed',A.length-inc.length,'ok',dr('Completed (no admin fields missing)','all',(t,x)=>!miss(t,x).length)],['Incomplete',inc.length,'warn',dr('Incomplete (admin fields missing)','all',(t,x)=>miss(t,x).length>0)],['Open (not paid)',open.length,'',dr('Open requests (not paid or rejected)','all',isOpen)],['Requested budget',inr(A.reduce((s,x)=>s+(+x.budget||0),0))],['Actual value',inr(all.reduce((s,[t,x])=>s+val(t,x),0))],['Avg days PRF → PO',days.length?(days.reduce((a,b)=>a+b,0)/days.length).toFixed(1):'–'],['Paid',all.filter(([t,x])=>paid(t,x)).length,'ok',dr('Paid requests','all',paid)]];
+ const pay=all.reduce((m,[t,x])=>{const k=paid(t,x)?'Paid':'Not paid';m[k]=(m[k]||0)+1;return m},{});
+ const st=(t,L)=>k=>dr((t=='prf'?'Purchase':'Travel')+' status: '+k,t,(u,x)=>stat(t,x)==k);
+ const pl=[['Requested',P.length,()=>true],['PRF received',P.filter(x=>x.recv).length,(t,x)=>x.recv],['Bid done',P.filter(x=>x.bid=='Completed').length,(t,x)=>x.bid=='Completed'],['PO released',P.filter(x=>x.po=='Released').length,(t,x)=>x.po=='Released'],['Delivered',P.filter(x=>x.del=='Completed').length,(t,x)=>x.del=='Completed'],['Invoiced',P.filter(x=>x.inv=='Received').length,(t,x)=>x.inv=='Received'],['Paid',P.filter(x=>x.pay=='Paid').length,(t,x)=>x.pay=='Paid']].map(([k,v,f])=>[k,v,dr('Purchase pipeline: '+k,'prf',f)]);
+ return`<div class="row"><b>${U.role=='admin'?'All requests':'My requests'}</b><select id="fy"><option value="All">All years</option>${ofy().map(y=>`<option>${y}</option>`).join('')}</select><select id="ty"><option value="All">Purchase + Travel</option><option value="prf">Purchase only</option><option value="trf">Travel only</option></select><span style="color:var(--mu)">Tip: click any slice, bar, legend item or number to jump to those requests.</span></div>
+ <div class="grid">${kp.map(([l,v,c,k])=>`<div class="card kpi"${k!=null?` data-dr="${k}" style="cursor:pointer" title="Click to view"`:''}><b class="${c||''}">${v}</b><span>${l}</span></div>`).join('')}</div>
+ <div class="grid charts">${donut('Admin fields filled vs yet to fill',{Filled:tot-mi,'Yet to fill':mi},tot?Math.round((tot-mi)/tot*100)+'%':'–',k=>k=='Filled'?dr('Requests with all admin fields filled','all',(t,x)=>!miss(t,x).length):dr('Requests with admin fields yet to fill','all',(t,x)=>miss(t,x).length>0))}${donut('Purchase status',cnt(P,x=>stat('prf',x)),null,st('prf'))}${donut('Travel status',cnt(Tr,x=>stat('trf',x)),null,st('trf'))}${donut('Payment',pay,null,k=>dr('Payment: '+k,'all',(t,x)=>(paid(t,x)?'Paid':'Not paid')==k))}${monthly(P,Tr)}
+ ${bars('PRF pipeline',pl)}${bars('Requested budget by project',pj(by((t,x)=>+x.budget||0)),inr)}${bars('Actual value by project',pj(by((t,x)=>val(t,x))),inr)}${bars('Open requests ageing',Object.entries(age).map(([k,v])=>[k,v,dr('Open requests aged '+k,'all',(t,x)=>isOpen(t,x)&&bk(df(x.date,today()))==k)]))}</div>`}
+// ---------- import ----------
+const norm=h=>String(h??'').toLowerCase().replace(/\([^)]*\)/gs,'').replace(/for admin only|automated/g,'').replace(/recomended/g,'recommended').replace(/preffered/g,'preferred').replace(/sugested/g,'suggested').replace(/bookig/g,'booking').replace(/accomodation/g,'accommodation').replace(/[^a-z0-9]/g,'');
+function colKey(t,h){const raw=String(h??'').toLowerCase(),n=norm(h);if(!n)return null;const fs=[...C[t].req,...C[t].adm,...C[t].apr];
+ if(t=='prf'){const m=raw.match(/\bq([1-5])\./);if(m)return's'+m[1];if(/^provide justification/.test(raw.trim()))return'sj'}
+ if(/^submitted by/.test(raw))return'by';if(/request n/.test(raw)&&/(prf|trf)/.test(raw))return'no';if(/^request date/.test(raw))return'date';if(n=='month')return'month';if(n=='financialyear')return'fy';
+ let f=fs.find(f=>norm(f.l)==n);if(!f)f=fs.find(f=>{const l=norm(f.l);return Math.min(l.length,n.length)>=8&&(n.includes(l)||l.includes(n))});return f?f.k:null}
+function iso(v){if(v instanceof Date)return new Date(v.getTime()+432e5).toISOString().slice(0,10);if(typeof v=='number'&&v>20000)return new Date(Math.round((v-25569)*864e5)).toISOString().slice(0,10);v=String(v).trim();
+ let m=v.match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{2,4})$/);if(m)return`${m[3].length==2?'20'+m[3]:m[3]}-${m[2].padStart(2,'0')}-${m[1].padStart(2,'0')}`;if(/^\d{4}-\d{2}-\d{2}/.test(v))return v.slice(0,10);const d=new Date(v+' 12:00 UTC');return isNaN(d)?'':d.toISOString().slice(0,10)}
+function conv(f,v){if(v instanceof Date)return iso(v);v=String(v??'').trim();if(!v)return'';if(!f)return v;if(f.t=='d')return iso(v);if(f.t=='n'){const n=parseFloat(v.replace(/[^\d.\-]/g,''));return isNaN(n)?'':n}
+ if(f.t=='cb')return/^(y|yes|true|1|x)/i.test(v)?'Yes':'No';if(f.t=='s')return f.o.find(o=>o.toLowerCase()==v.toLowerCase())||v;return v}
+function analyze(){if(!IMP)return;const t=TY,fs=[...C[t].req,...C[t].adm,...C[t].apr],R=IMP.raw;let best=-1,hr=0;
+ for(let r=0;r<Math.min(6,R.length);r++){const n=R[r].filter(h=>colKey(t,h)).length;if(n>best){best=n;hr=r}}
+ const seen={},map=(R[hr]||[]).map(h=>{const k=colKey(t,h);if(!k||seen[k])return null;seen[k]=1;return k});
+ IMP.map=map;IMP.unmapped=(R[hr]||[]).filter((h,i)=>!map[i]&&norm(h)).map(h=>String(h).split('\n')[0].trim().slice(0,40));
+ IMP.recs=R.slice(hr+1).map(row=>{const o={};map.forEach((k,i)=>{if(!k)return;const v=conv(fs.find(f=>f.k==k)||(k=='date'?{t:'d'}:null),row[i]);if(v!=='')o[k]=v});return o}).filter(o=>o.rName||o.no||o.project||o.purpose);
+ IMP.nNew=IMP.recs.filter(o=>!(o.no&&D[t].some(x=>x.no==o.no))).length}
+async function onFile(f){if(typeof XLSX=='undefined'){toast('Spreadsheet reader could not load',1);return}
+ try{const wb=XLSX.read(await f.arrayBuffer(),{type:'array',cellDates:true});IMP={name:f.name,raw:XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,raw:true,defval:'',blankrows:false})};analyze();render()}catch(e){toast('Could not read file: '+e.message,1)}}
+async function runImport(){const b=$('#imgo');b.disabled=true;let n=0,m=0;try{for(let i=0;i<IMP.recs.length;i+=30){const r=await G('importRows',T,TY,IMP.recs.slice(i,i+30));n+=r.n;m+=r.m;b.textContent=`Importing ${Math.min(i+30,IMP.recs.length)}/${IMP.recs.length}…`}
+ IMP=null;await load();V='list';render();toast(`Imported: ${n} new, ${m} updated`)}catch(e){toast(e.message,1);b.disabled=false}}
+function impView(){const I=IMP;return`<div class="card"><h3>Import from Google Sheet</h3><p style="color:var(--mu);margin:0 0 8px">In Google Sheets choose <b>File → Download → Microsoft Excel (.xlsx)</b> (or CSV), then upload it here. Re-uploading updates existing rows, matched by request number.</p>
+ <div class="row"><select id="imt"><option value="prf">Purchase Request sheet</option><option value="trf">Travel Request sheet</option></select><input type="file" id="imf" accept=".xlsx,.xls,.csv" style="max-width:320px"></div>
+ ${I?`<p><b>${esc(I.name)}</b> — ${I.recs.length} rows (${I.nNew} new, ${I.recs.length-I.nNew} existing), ${I.map.filter(Boolean).length} columns recognised.</p>${I.unmapped.length?`<p style="color:var(--mu)">Ignored columns: ${esc(I.unmapped.join(', '))}</p>`:''}<div class="row"><button class="btn p" id="imgo"${I.recs.length?'':' disabled'}>Import ${I.recs.length} rows</button></div>`:''}</div>`}
+// ---------- users ----------
+function usrView(){if(!USERS.length)G('users',T).then(u=>{USERS=u;render()}).catch(e=>toast(e.message,1));
+ return`<div class="card"><h3>Users</h3><div class="wrap"><table><tr><th>Name</th><th>Email</th><th>Role</th><th></th></tr>${USERS.map(u=>`<tr><td>${esc(u.name)}</td><td>${esc(u.email)}</td><td>${esc(u.role)}</td><td><button class="btn" data-du="${esc(u.email)}">Delete</button></td></tr>`).join('')}</table></div>
+ <div class="row"><input id="un" placeholder="Name" style="max-width:150px"><input id="ue" placeholder="Email" style="max-width:200px"><select id="ur"><option>requestor</option><option>approver</option><option>admin</option></select><input id="up" placeholder="PIN" style="max-width:100px"><button class="btn p" id="us">Add / update</button></div><p style="color:var(--mu)">Adding an existing email resets that user's PIN and role. Approvers see requests whose "Approver Email ID" matches their email; requestors see requests submitted under their email.</p></div>`}
+async function addUser(){try{USERS=await G('saveUser',T,{name:$('#un').value.trim(),email:$('#ue').value.trim(),role:$('#ur').value,pin:$('#up').value.trim()});render();toast('Saved')}catch(e){toast(e.message,1)}}
+loginView();
+</script></body></html>
